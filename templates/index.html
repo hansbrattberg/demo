@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Chat</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, sans-serif;
+      background: #fff;
+      color: #1a1a1a;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ---------- centered welcome state ---------- */
+    #welcome {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      padding: 24px;
+    }
+
+    #welcome h1 {
+      font-size: 28px;
+      font-weight: 600;
+      color: #1a1a1a;
+      letter-spacing: -0.4px;
+    }
+
+    /* ---------- messages (hidden until first send) ---------- */
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 32px 24px 8px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    #messages.active {
+      display: flex;
+    }
+
+    .message {
+      max-width: 680px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 14px 0;
+      line-height: 1.65;
+      font-size: 15px;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+      animation: fadeIn 0.2s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .message.user {
+      font-weight: 500;
+    }
+
+    .message.user::before {
+      content: "You";
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: #999;
+      margin-bottom: 4px;
+    }
+
+    .message.assistant {
+      color: #333;
+    }
+
+    .message.assistant::before {
+      content: "AI";
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: #999;
+      margin-bottom: 4px;
+    }
+
+    .message.error {
+      color: #d44;
+    }
+
+    /* ---------- input bar ---------- */
+    #input-area {
+      padding: 16px 24px 28px;
+      flex-shrink: 0;
+    }
+
+    #input-area.centered {
+      display: flex;
+      justify-content: center;
+    }
+
+    #input-form {
+      max-width: 680px;
+      width: 100%;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 0;
+      background: #f4f4f4;
+      border-radius: 28px;
+      padding: 6px 6px 6px 8px;
+      transition: box-shadow 0.15s;
+    }
+
+    #input-form:focus-within {
+      box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.08);
+    }
+
+    .input-icon {
+      width: 36px;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      background: none;
+      cursor: pointer;
+      color: #888;
+      flex-shrink: 0;
+      border-radius: 50%;
+      transition: background 0.15s;
+    }
+
+    .input-icon:hover {
+      background: rgba(0,0,0,0.05);
+    }
+
+    .input-icon.recording {
+      color: #d44;
+      background: rgba(221,68,68,0.1);
+      animation: pulse-ring 1.5s infinite;
+    }
+
+    @keyframes pulse-ring {
+      0% { box-shadow: 0 0 0 0 rgba(221,68,68,.4); }
+      70% { box-shadow: 0 0 0 8px rgba(221,68,68,0); }
+      100% { box-shadow: 0 0 0 0 rgba(221,68,68,0); }
+    }
+
+    .input-icon.transcribing {
+      opacity: 0.4;
+      pointer-events: none;
+    }
+
+    .input-icon svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    #message-input {
+      flex: 1;
+      padding: 8px 8px;
+      background: transparent;
+      border: none;
+      color: #1a1a1a;
+      font-size: 16px;
+      font-family: inherit;
+      outline: none;
+      resize: none;
+      min-height: 24px;
+      max-height: 140px;
+      line-height: 1.5;
+    }
+
+    #message-input::placeholder {
+      color: #999;
+    }
+
+    #send-btn {
+      width: 36px;
+      height: 36px;
+      background: #1a1a1a;
+      border: none;
+      border-radius: 50%;
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: opacity 0.15s;
+    }
+
+    #send-btn:hover { opacity: 0.8; }
+    #send-btn:disabled { opacity: 0.25; cursor: not-allowed; }
+
+    #send-btn svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    /* ---------- clear button ---------- */
+    #clear-btn {
+      position: fixed;
+      top: 16px;
+      right: 20px;
+      background: transparent;
+      border: 1px solid #e0e0e0;
+      color: #888;
+      padding: 6px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      font-family: inherit;
+      transition: all 0.15s;
+      display: none;
+      z-index: 10;
+    }
+
+    #clear-btn:hover {
+      background: #f5f5f5;
+      color: #333;
+      border-color: #ccc;
+    }
+
+    #clear-btn.visible {
+      display: block;
+    }
+
+    /* ---------- typing dots ---------- */
+    .typing-dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      background: #aaa;
+      border-radius: 50%;
+      margin-right: 4px;
+      animation: blink 1.4s infinite both;
+    }
+    .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+    @keyframes blink {
+      0%, 80%, 100% { opacity: 0.2; }
+      40% { opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+
+  <button id="clear-btn" onclick="clearChat()">Clear chat</button>
+
+  <div id="welcome">
+    <h1>What are you working on?</h1>
+  </div>
+
+  <div id="messages"></div>
+
+  <div id="input-area" class="centered">
+    <form id="input-form" onsubmit="sendMessage(event)">
+      <!-- plus icon -->
+      <button type="button" class="input-icon" title="Attach">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+
+      <textarea id="message-input" placeholder="Ask anything" rows="1" autofocus></textarea>
+
+      <!-- mic icon -->
+      <button type="button" class="input-icon" id="mic-btn" title="Voice">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="1" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
+      </button>
+
+      <!-- send button -->
+      <button id="send-btn" type="submit" title="Send">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+      </button>
+    </form>
+  </div>
+
+  <script>
+    const welcomeEl = document.getElementById("welcome");
+    const messagesEl = document.getElementById("messages");
+    const inputEl = document.getElementById("message-input");
+    const sendBtn = document.getElementById("send-btn");
+    const clearBtn = document.getElementById("clear-btn");
+    const inputArea = document.getElementById("input-area");
+
+    let history = [];
+    let streaming = false;
+    let chatStarted = false;
+
+    inputEl.addEventListener("input", function () {
+      this.style.height = "auto";
+      this.style.height = Math.min(this.scrollHeight, 140) + "px";
+    });
+
+    inputEl.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage(e);
+      }
+    });
+
+    function startChat() {
+      if (chatStarted) return;
+      chatStarted = true;
+      welcomeEl.style.display = "none";
+      messagesEl.classList.add("active");
+      inputArea.classList.remove("centered");
+      clearBtn.classList.add("visible");
+    }
+
+    function addMessage(role, content) {
+      startChat();
+      const div = document.createElement("div");
+      div.className = `message ${role}`;
+      div.textContent = content;
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return div;
+    }
+
+    function addTypingIndicator() {
+      const div = document.createElement("div");
+      div.className = "message assistant";
+      div.id = "typing";
+      div.innerHTML = '<span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span>';
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function removeTypingIndicator() {
+      const el = document.getElementById("typing");
+      if (el) el.remove();
+    }
+
+    async function sendMessage(e) {
+      e.preventDefault();
+      const text = inputEl.value.trim();
+      if (!text || streaming) return;
+
+      addMessage("user", text);
+      inputEl.value = "";
+      inputEl.style.height = "auto";
+      streaming = true;
+      sendBtn.disabled = true;
+
+      addTypingIndicator();
+
+      try {
+        const res = await fetch("/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: text, history }),
+        });
+
+        removeTypingIndicator();
+
+        const aiDiv = addMessage("assistant", "");
+        let fullReply = "";
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          const chunk = decoder.decode(value);
+          const lines = chunk.split("\n");
+
+          for (const line of lines) {
+            if (line.startsWith("data: ")) {
+              const payload = line.slice(6);
+              if (payload === "[DONE]") break;
+              try {
+                const data = JSON.parse(payload);
+                if (data.error) {
+                  aiDiv.className = "message error";
+                  aiDiv.textContent = data.error;
+                  return;
+                }
+                if (data.token) {
+                  fullReply += data.token;
+                  aiDiv.textContent = fullReply;
+                  messagesEl.scrollTop = messagesEl.scrollHeight;
+                }
+              } catch {}
+            }
+          }
+        }
+
+        history.push({ role: "user", content: text });
+        history.push({ role: "assistant", content: fullReply });
+      } catch (err) {
+        removeTypingIndicator();
+        addMessage("error", "Connection error: " + err.message);
+      } finally {
+        streaming = false;
+        sendBtn.disabled = false;
+        inputEl.focus();
+      }
+    }
+
+    function clearChat() {
+      history = [];
+      chatStarted = false;
+      messagesEl.innerHTML = "";
+      messagesEl.classList.remove("active");
+      welcomeEl.style.display = "flex";
+      inputArea.classList.add("centered");
+      clearBtn.classList.remove("visible");
+      fetch("/clear", { method: "POST" });
+      inputEl.focus();
+    }
+
+    // --- Microphone / Whisper transcription ---
+    const micBtn = document.getElementById("mic-btn");
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let recording = false;
+
+    micBtn.addEventListener("click", async () => {
+      if (recording) {
+        mediaRecorder.stop();
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaRecorder = new MediaRecorder(stream);
+        audioChunks = [];
+
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data.size > 0) audioChunks.push(e.data);
+        };
+
+        mediaRecorder.onstop = async () => {
+          recording = false;
+          micBtn.classList.remove("recording");
+          stream.getTracks().forEach(t => t.stop());
+
+          const blob = new Blob(audioChunks, { type: "audio/webm" });
+          const form = new FormData();
+          form.append("audio", blob, "recording.webm");
+
+          micBtn.classList.add("transcribing");
+
+          try {
+            const res = await fetch("/transcribe", { method: "POST", body: form });
+            const data = await res.json();
+            if (data.text) {
+              inputEl.value += (inputEl.value ? " " : "") + data.text;
+              inputEl.dispatchEvent(new Event("input"));
+              inputEl.focus();
+            } else if (data.error) {
+              alert("Transcription error: " + data.error);
+            }
+          } catch (err) {
+            alert("Failed to transcribe: " + err.message);
+          }
+
+          micBtn.classList.remove("transcribing");
+        };
+
+        mediaRecorder.start();
+        recording = true;
+        micBtn.classList.add("recording");
+      } catch (err) {
+        alert("Microphone access denied");
+      }
+    });
+  </script>
+</body>
+</html>
